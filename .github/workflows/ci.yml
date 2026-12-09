@@ -1,0 +1,138 @@
+name: Backend DevSecOps Pipeline
+
+on:
+  push:
+    branches: [main, staging]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  validate-secrets:
+    name: Validate - Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:latest detect --source="/repo" -v
+
+  test-backend:
+    name: Test - Go Vet, Lint, Unit & OWASP Security Tests
+    needs: validate-secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache-dependency-path: go.sum
+      - run: go vet ./...
+      - uses: golangci/golangci-lint-action@v6
+        with:
+          version: latest
+      - run: go test -race -coverprofile=coverage.out ./...
+
+  scan-sast-cve:
+    name: Scan - SAST (gosec) & CVE Scanner (govulncheck + Trivy)
+    needs: test-backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache-dependency-path: go.sum
+      - uses: securego/gosec@master
+        with:
+          args: ./...
+      - run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+          ignore-unfixed: true
+
+  build-image:
+    name: Build - Backend Docker Image
+    needs: scan-sast-cve
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t hokben-req-be:ci .
+
+  migrate:
+    name: Migrate - golang-migrate & Seeder Verification
+    needs: scan-sast-cve
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: hokben
+          POSTGRES_PASSWORD: ci_pg_password
+          POSTGRES_DB: hokben_tx_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache-dependency-path: go.sum
+      - name: Run golang-migrate UP, version, DOWN rollback & re-UP
+        env:
+          DB_DSN: postgres://hokben:ci_pg_password@localhost:5432/hokben_tx_db?sslmode=disable
+        run: |
+          go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@v4.18.1
+          migrate -path migrations -database "$DB_DSN" up
+          migrate -path migrations -database "$DB_DSN" version
+          migrate -path migrations -database "$DB_DSN" down 1
+          migrate -path migrations -database "$DB_DSN" up
+      - name: Verify idempotent seeder
+        env:
+          APP_ENV: development
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_USER: hokben
+          DB_PASSWORD: ci_pg_password
+          DB_NAME: hokben_tx_db
+          DB_SSLMODE: disable
+          SEED_BULK_COUNT: "100"
+        run: go run ./cmd/api --seed-only
+      - name: Migrate Target Environment (if DEPLOY_DATABASE_URL is set)
+        if: secrets.DEPLOY_DATABASE_URL != ''
+        env:
+          TARGET_DSN: ${{ secrets.DEPLOY_DATABASE_URL }}
+        run: |
+          migrate -path migrations -database "$TARGET_DSN" up
+          migrate -path migrations -database "$TARGET_DSN" version
+
+  publish:
+    name: Publish - Push Backend Image to GHCR
+    needs: [build-image, migrate]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/hokben-req-be:${{ github.ref_name }}
+            ghcr.io/${{ github.repository_owner }}/hokben-req-be:${{ github.sha }}

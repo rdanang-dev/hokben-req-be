@@ -1,0 +1,14 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Build & Runtime
+bin/
+tmp/
+coverage.out
+*.exe
+
+# OS
+.DS_Store
+*.log

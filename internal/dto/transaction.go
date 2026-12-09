@@ -1,0 +1,79 @@
+package dto
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type CreateTransactionRequest struct {
+	ReferenceNo string  `json:"reference_no" binding:"required,min=3,max=64"`
+	Title       string  `json:"title" binding:"required,min=3,max=200"`
+	Description string  `json:"description" binding:"max=2000"`
+	Category    string  `json:"category" binding:"required,oneof=procurement reimbursement vendor_payout operational"`
+	Amount      float64 `json:"amount" binding:"required,gt=0"`
+	Currency    string  `json:"currency" binding:"omitempty,len=3"`
+}
+
+type UpdateTransactionRequest struct {
+	Title       string  `json:"title" binding:"required,min=3,max=200"`
+	Description string  `json:"description" binding:"max=2000"`
+	Category    string  `json:"category" binding:"required,oneof=procurement reimbursement vendor_payout operational"`
+	Amount      float64 `json:"amount" binding:"required,gt=0"`
+}
+
+type RejectTransactionRequest struct {
+	Reason string `json:"reason" binding:"required,min=3,max=500"`
+}
+
+type TransactionListQuery struct {
+	Page     int    `form:"page"`
+	PerPage  int    `form:"per_page"`
+	Status   string `form:"status" binding:"omitempty,oneof=draft pending approved rejected cancelled"`
+	Category string `form:"category" binding:"omitempty,oneof=procurement reimbursement vendor_payout operational"`
+	Search   string `form:"search" binding:"max=100"`
+	SortBy   string `form:"sort_by" binding:"omitempty,oneof=created_at amount status reference_no"`
+	SortDir  string `form:"sort_dir" binding:"omitempty,oneof=asc desc"`
+}
+
+type TransactionResponse struct {
+	ID              uuid.UUID  `json:"id"`
+	TenantID        uuid.UUID  `json:"tenant_id"`
+	CreatedBy       uuid.UUID  `json:"created_by"`
+	CreatedByName   string     `json:"created_by_name,omitempty"`
+	ApprovedBy      *uuid.UUID `json:"approved_by,omitempty"`
+	ApprovedByName  string     `json:"approved_by_name,omitempty"`
+	ReferenceNo     string     `json:"reference_no"`
+	Title           string     `json:"title"`
+	Description     string     `json:"description"`
+	Category        string     `json:"category"`
+	Amount          float64    `json:"amount"`
+	Currency        string     `json:"currency"`
+	Status          string     `json:"status"`
+	RejectionReason *string    `json:"rejection_reason,omitempty"`
+	SubmittedAt     *time.Time `json:"submitted_at,omitempty"`
+	DecidedAt       *time.Time `json:"decided_at,omitempty"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+type AuditLogListQuery struct {
+	Page         int    `form:"page"`
+	PerPage      int    `form:"per_page"`
+	Action       string `form:"action" binding:"max=64"`
+	ResourceType string `form:"resource_type" binding:"max=64"`
+	Search       string `form:"search" binding:"max=100"`
+}
+
+type AuditLogResponse struct {
+	ID           uuid.UUID   `json:"id"`
+	TenantID     uuid.UUID   `json:"tenant_id"`
+	ActorID      *uuid.UUID  `json:"actor_id,omitempty"`
+	ActorEmail   *string     `json:"actor_email,omitempty"`
+	Action       string      `json:"action"`
+	ResourceType string      `json:"resource_type"`
+	ResourceID   *uuid.UUID  `json:"resource_id,omitempty"`
+	IPAddress    *string     `json:"ip_address,omitempty"`
+	Metadata     interface{} `json:"metadata,omitempty"`
+	CreatedAt    time.Time   `json:"created_at"`
+}
