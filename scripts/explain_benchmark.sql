@@ -11,14 +11,21 @@ WHERE deleted_at IS NULL
 ORDER BY created_at DESC, id DESC
 LIMIT 20 OFFSET 0;
 
--- 2. Trigram substring search across reference_no and title (uses idx_tx_search_trgm)
+-- 2. Hybrid search: substring (pg_trgm) + FTS (tsvector) + typo tolerance (<% word_similarity)
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT id, reference_no, title, amount, status
 FROM transactions
 WHERE deleted_at IS NULL
   AND tenant_id = (SELECT id FROM tenants LIMIT 1)
-  AND (reference_no || ' ' || title) ILIKE '%Bento%'
-ORDER BY created_at DESC
+  AND (
+    (reference_no || ' ' || title) ILIKE '%Teriyakki%' ESCAPE '\'
+    OR to_tsvector('simple', reference_no || ' ' || title || ' ' || COALESCE(description, '')) @@ websearch_to_tsquery('simple', 'Teriyakki')
+    OR ('Teriyakki' <% (reference_no || ' ' || title))
+  )
+ORDER BY (
+  ts_rank(to_tsvector('simple', reference_no || ' ' || title || ' ' || COALESCE(description, '')), websearch_to_tsquery('simple', 'Teriyakki'))
+  + word_similarity('Teriyakki', reference_no || ' ' || title)
+) DESC, created_at DESC
 LIMIT 20;
 
 -- 3. Staff BOLA-scoped query (uses idx_tx_tenant_creator_created)

@@ -127,60 +127,69 @@ func (s *transactionService) Update(ctx context.Context, actor ActorContext, id 
 		return nil, apperrors.ErrInvalidInput
 	}
 
-	tx, err := s.txRepo.GetByID(ctx, actor.TenantID, id)
-	if err != nil {
-		return nil, apperrors.ErrNotFound
-	}
+	var updated *domain.Transaction
+	var deniedReason string
+	err := s.txRepo.RunInTx(ctx, func(txRepo repository.TransactionRepository, auditRepo repository.AuditLogRepository) error {
+		tx, err := txRepo.GetByIDForUpdate(ctx, actor.TenantID, id)
+		if err != nil {
+			return apperrors.ErrNotFound
+		}
+		if tx.CreatedBy != actor.UserID && !hasRole(actor.Roles, "tenant_admin") {
+			deniedReason = "update_other_user_transaction"
+			return apperrors.ErrForbidden
+		}
+		if tx.Status != domain.TxStatusDraft {
+			return apperrors.ErrInvalidTransition
+		}
 
-	if tx.CreatedBy != actor.UserID && !hasRole(actor.Roles, "tenant_admin") {
-		s.recordAccessDenied(ctx, actor, id, "update_other_user_transaction")
-		return nil, apperrors.ErrForbidden
-	}
-	if tx.Status != domain.TxStatusDraft {
-		return nil, apperrors.ErrInvalidTransition
-	}
+		tx.Title = sanitize.CleanText(req.Title)
+		tx.Description = sanitize.CleanText(req.Description)
+		tx.Category = req.Category
+		tx.Amount = req.Amount
 
-	tx.Title = sanitize.CleanText(req.Title)
-	tx.Description = sanitize.CleanText(req.Description)
-	tx.Category = req.Category
-	tx.Amount = req.Amount
-
-	err = s.txRepo.RunInTx(ctx, func(txRepo repository.TransactionRepository, auditRepo repository.AuditLogRepository) error {
 		if err := txRepo.Update(ctx, tx); err != nil {
 			return err
 		}
-		return writeAuditInTx(ctx, auditRepo, actor, "TX_UPDATE", tx.ID, map[string]interface{}{
+		if err := writeAuditInTx(ctx, auditRepo, actor, "TX_UPDATE", tx.ID, map[string]interface{}{
 			"amount":   tx.Amount,
 			"category": tx.Category,
-		})
+		}); err != nil {
+			return err
+		}
+		updated = tx
+		return nil
 	})
 	if err != nil {
+		if deniedReason != "" {
+			s.recordAccessDenied(ctx, actor, id, deniedReason)
+		}
 		return nil, err
 	}
 
-	res := toTransactionResponse(*tx, nil)
+	res := toTransactionResponse(*updated, nil)
 	return &res, nil
 }
 
 func (s *transactionService) Submit(ctx context.Context, actor ActorContext, id uuid.UUID) (*dto.TransactionResponse, error) {
-	tx, err := s.txRepo.GetByID(ctx, actor.TenantID, id)
-	if err != nil {
-		return nil, apperrors.ErrNotFound
-	}
+	var updated *domain.Transaction
+	var deniedReason string
+	err := s.txRepo.RunInTx(ctx, func(txRepo repository.TransactionRepository, auditRepo repository.AuditLogRepository) error {
+		tx, err := txRepo.GetByIDForUpdate(ctx, actor.TenantID, id)
+		if err != nil {
+			return apperrors.ErrNotFound
+		}
+		if tx.CreatedBy != actor.UserID && !hasRole(actor.Roles, "tenant_admin") {
+			deniedReason = "submit_other_user_transaction"
+			return apperrors.ErrForbidden
+		}
+		if tx.Status != domain.TxStatusDraft {
+			return apperrors.ErrInvalidTransition
+		}
 
-	if tx.CreatedBy != actor.UserID && !hasRole(actor.Roles, "tenant_admin") {
-		s.recordAccessDenied(ctx, actor, id, "submit_other_user_transaction")
-		return nil, apperrors.ErrForbidden
-	}
-	if tx.Status != domain.TxStatusDraft {
-		return nil, apperrors.ErrInvalidTransition
-	}
+		now := time.Now().UTC()
+		tx.Status = domain.TxStatusPending
+		tx.SubmittedAt = &now
 
-	now := time.Now().UTC()
-	tx.Status = domain.TxStatusPending
-	tx.SubmittedAt = &now
-
-	err = s.txRepo.RunInTx(ctx, func(txRepo repository.TransactionRepository, auditRepo repository.AuditLogRepository) error {
 		if err := txRepo.Update(ctx, tx); err != nil {
 			return err
 		}
@@ -192,39 +201,47 @@ func (s *transactionService) Submit(ctx context.Context, actor ActorContext, id 
 		}); err != nil {
 			return err
 		}
-		return writeAuditInTx(ctx, auditRepo, actor, "TX_SUBMIT", tx.ID, map[string]interface{}{
+		if err := writeAuditInTx(ctx, auditRepo, actor, "TX_SUBMIT", tx.ID, map[string]interface{}{
 			"reference_no": tx.ReferenceNo,
-		})
+		}); err != nil {
+			return err
+		}
+		updated = tx
+		return nil
 	})
 	if err != nil {
+		if deniedReason != "" {
+			s.recordAccessDenied(ctx, actor, id, deniedReason)
+		}
 		return nil, err
 	}
 
-	res := toTransactionResponse(*tx, nil)
+	res := toTransactionResponse(*updated, nil)
 	return &res, nil
 }
 
 func (s *transactionService) Approve(ctx context.Context, actor ActorContext, id uuid.UUID) (*dto.TransactionResponse, error) {
-	tx, err := s.txRepo.GetByID(ctx, actor.TenantID, id)
-	if err != nil {
-		return nil, apperrors.ErrNotFound
-	}
+	var updated *domain.Transaction
+	var deniedReason string
+	err := s.txRepo.RunInTx(ctx, func(txRepo repository.TransactionRepository, auditRepo repository.AuditLogRepository) error {
+		tx, err := txRepo.GetByIDForUpdate(ctx, actor.TenantID, id)
+		if err != nil {
+			return apperrors.ErrNotFound
+		}
+		// Maker-checker guard: creator cannot approve their own transaction.
+		if tx.CreatedBy == actor.UserID {
+			deniedReason = "self_approval_blocked"
+			return apperrors.ErrSelfApproval
+		}
+		if tx.Status != domain.TxStatusPending {
+			return apperrors.ErrInvalidTransition
+		}
 
-	// Maker-checker guard: creator cannot approve their own transaction.
-	if tx.CreatedBy == actor.UserID {
-		s.recordAccessDenied(ctx, actor, id, "self_approval_blocked")
-		return nil, apperrors.ErrSelfApproval
-	}
-	if tx.Status != domain.TxStatusPending {
-		return nil, apperrors.ErrInvalidTransition
-	}
+		now := time.Now().UTC()
+		tx.Status = domain.TxStatusApproved
+		tx.ApprovedBy = &actor.UserID
+		tx.DecidedAt = &now
 
-	now := time.Now().UTC()
-	tx.Status = domain.TxStatusApproved
-	tx.ApprovedBy = &actor.UserID
-	tx.DecidedAt = &now
-
-	err = s.txRepo.RunInTx(ctx, func(txRepo repository.TransactionRepository, auditRepo repository.AuditLogRepository) error {
 		if err := txRepo.Update(ctx, tx); err != nil {
 			return err
 		}
@@ -236,16 +253,23 @@ func (s *transactionService) Approve(ctx context.Context, actor ActorContext, id
 		}); err != nil {
 			return err
 		}
-		return writeAuditInTx(ctx, auditRepo, actor, "TX_APPROVE", tx.ID, map[string]interface{}{
+		if err := writeAuditInTx(ctx, auditRepo, actor, "TX_APPROVE", tx.ID, map[string]interface{}{
 			"reference_no": tx.ReferenceNo,
 			"amount":       tx.Amount,
-		})
+		}); err != nil {
+			return err
+		}
+		updated = tx
+		return nil
 	})
 	if err != nil {
+		if deniedReason != "" {
+			s.recordAccessDenied(ctx, actor, id, deniedReason)
+		}
 		return nil, err
 	}
 
-	res := toTransactionResponse(*tx, nil)
+	res := toTransactionResponse(*updated, nil)
 	return &res, nil
 }
 
@@ -254,27 +278,28 @@ func (s *transactionService) Reject(ctx context.Context, actor ActorContext, id 
 		return nil, apperrors.ErrInvalidInput
 	}
 
-	tx, err := s.txRepo.GetByID(ctx, actor.TenantID, id)
-	if err != nil {
-		return nil, apperrors.ErrNotFound
-	}
-
-	if tx.CreatedBy == actor.UserID {
-		s.recordAccessDenied(ctx, actor, id, "self_rejection_blocked")
-		return nil, apperrors.ErrSelfApproval
-	}
-	if tx.Status != domain.TxStatusPending {
-		return nil, apperrors.ErrInvalidTransition
-	}
-
 	reason := sanitize.CleanText(req.Reason)
-	now := time.Now().UTC()
-	tx.Status = domain.TxStatusRejected
-	tx.ApprovedBy = &actor.UserID
-	tx.RejectionReason = &reason
-	tx.DecidedAt = &now
+	var updated *domain.Transaction
+	var deniedReason string
+	err := s.txRepo.RunInTx(ctx, func(txRepo repository.TransactionRepository, auditRepo repository.AuditLogRepository) error {
+		tx, err := txRepo.GetByIDForUpdate(ctx, actor.TenantID, id)
+		if err != nil {
+			return apperrors.ErrNotFound
+		}
+		if tx.CreatedBy == actor.UserID {
+			deniedReason = "self_rejection_blocked"
+			return apperrors.ErrSelfApproval
+		}
+		if tx.Status != domain.TxStatusPending {
+			return apperrors.ErrInvalidTransition
+		}
 
-	err = s.txRepo.RunInTx(ctx, func(txRepo repository.TransactionRepository, auditRepo repository.AuditLogRepository) error {
+		now := time.Now().UTC()
+		tx.Status = domain.TxStatusRejected
+		tx.ApprovedBy = &actor.UserID
+		tx.RejectionReason = &reason
+		tx.DecidedAt = &now
+
 		if err := txRepo.Update(ctx, tx); err != nil {
 			return err
 		}
@@ -287,36 +312,44 @@ func (s *transactionService) Reject(ctx context.Context, actor ActorContext, id 
 		}); err != nil {
 			return err
 		}
-		return writeAuditInTx(ctx, auditRepo, actor, "TX_REJECT", tx.ID, map[string]interface{}{
+		if err := writeAuditInTx(ctx, auditRepo, actor, "TX_REJECT", tx.ID, map[string]interface{}{
 			"reference_no": tx.ReferenceNo,
 			"reason":       reason,
-		})
+		}); err != nil {
+			return err
+		}
+		updated = tx
+		return nil
 	})
 	if err != nil {
+		if deniedReason != "" {
+			s.recordAccessDenied(ctx, actor, id, deniedReason)
+		}
 		return nil, err
 	}
 
-	res := toTransactionResponse(*tx, nil)
+	res := toTransactionResponse(*updated, nil)
 	return &res, nil
 }
 
 func (s *transactionService) Cancel(ctx context.Context, actor ActorContext, id uuid.UUID) (*dto.TransactionResponse, error) {
-	tx, err := s.txRepo.GetByID(ctx, actor.TenantID, id)
-	if err != nil {
-		return nil, apperrors.ErrNotFound
-	}
+	var updated *domain.Transaction
+	var deniedReason string
+	err := s.txRepo.RunInTx(ctx, func(txRepo repository.TransactionRepository, auditRepo repository.AuditLogRepository) error {
+		tx, err := txRepo.GetByIDForUpdate(ctx, actor.TenantID, id)
+		if err != nil {
+			return apperrors.ErrNotFound
+		}
+		if tx.CreatedBy != actor.UserID && !hasRole(actor.Roles, "tenant_admin") {
+			deniedReason = "cancel_other_user_transaction"
+			return apperrors.ErrForbidden
+		}
+		if tx.Status != domain.TxStatusDraft && tx.Status != domain.TxStatusPending {
+			return apperrors.ErrInvalidTransition
+		}
 
-	if tx.CreatedBy != actor.UserID && !hasRole(actor.Roles, "tenant_admin") {
-		s.recordAccessDenied(ctx, actor, id, "cancel_other_user_transaction")
-		return nil, apperrors.ErrForbidden
-	}
-	if tx.Status != domain.TxStatusDraft && tx.Status != domain.TxStatusPending {
-		return nil, apperrors.ErrInvalidTransition
-	}
+		tx.Status = domain.TxStatusCancelled
 
-	tx.Status = domain.TxStatusCancelled
-
-	err = s.txRepo.RunInTx(ctx, func(txRepo repository.TransactionRepository, auditRepo repository.AuditLogRepository) error {
 		if err := txRepo.Update(ctx, tx); err != nil {
 			return err
 		}
@@ -328,33 +361,40 @@ func (s *transactionService) Cancel(ctx context.Context, actor ActorContext, id 
 		}); err != nil {
 			return err
 		}
-		return writeAuditInTx(ctx, auditRepo, actor, "TX_CANCEL", tx.ID, map[string]interface{}{
+		if err := writeAuditInTx(ctx, auditRepo, actor, "TX_CANCEL", tx.ID, map[string]interface{}{
 			"reference_no": tx.ReferenceNo,
-		})
+		}); err != nil {
+			return err
+		}
+		updated = tx
+		return nil
 	})
 	if err != nil {
+		if deniedReason != "" {
+			s.recordAccessDenied(ctx, actor, id, deniedReason)
+		}
 		return nil, err
 	}
 
-	res := toTransactionResponse(*tx, nil)
+	res := toTransactionResponse(*updated, nil)
 	return &res, nil
 }
 
 func (s *transactionService) Delete(ctx context.Context, actor ActorContext, id uuid.UUID) error {
-	tx, err := s.txRepo.GetByID(ctx, actor.TenantID, id)
-	if err != nil {
-		return apperrors.ErrNotFound
-	}
+	var deniedReason string
+	err := s.txRepo.RunInTx(ctx, func(txRepo repository.TransactionRepository, auditRepo repository.AuditLogRepository) error {
+		tx, err := txRepo.GetByIDForUpdate(ctx, actor.TenantID, id)
+		if err != nil {
+			return apperrors.ErrNotFound
+		}
+		if tx.CreatedBy != actor.UserID && !hasRole(actor.Roles, "tenant_admin") {
+			deniedReason = "delete_other_user_transaction"
+			return apperrors.ErrForbidden
+		}
+		if tx.Status != domain.TxStatusDraft && tx.Status != domain.TxStatusCancelled {
+			return apperrors.ErrInvalidTransition
+		}
 
-	if tx.CreatedBy != actor.UserID && !hasRole(actor.Roles, "tenant_admin") {
-		s.recordAccessDenied(ctx, actor, id, "delete_other_user_transaction")
-		return apperrors.ErrForbidden
-	}
-	if tx.Status != domain.TxStatusDraft && tx.Status != domain.TxStatusCancelled {
-		return apperrors.ErrInvalidTransition
-	}
-
-	return s.txRepo.RunInTx(ctx, func(txRepo repository.TransactionRepository, auditRepo repository.AuditLogRepository) error {
 		if err := txRepo.SoftDelete(ctx, actor.TenantID, id); err != nil {
 			return err
 		}
@@ -362,6 +402,10 @@ func (s *transactionService) Delete(ctx context.Context, actor ActorContext, id 
 			"reference_no": tx.ReferenceNo,
 		})
 	})
+	if err != nil && deniedReason != "" {
+		s.recordAccessDenied(ctx, actor, id, deniedReason)
+	}
+	return err
 }
 
 func (s *transactionService) loadUserMap(ctx context.Context, tenantID uuid.UUID, items []domain.Transaction) map[uuid.UUID]domain.User {

@@ -54,6 +54,9 @@ func (m *memTxRepo) GetByID(_ context.Context, tenantID, id uuid.UUID) (*domain.
 	cp := *tx
 	return &cp, nil
 }
+func (m *memTxRepo) GetByIDForUpdate(ctx context.Context, tenantID, id uuid.UUID) (*domain.Transaction, error) {
+	return m.GetByID(ctx, tenantID, id)
+}
 func (m *memTxRepo) List(_ context.Context, tenantID, userID uuid.UUID, canReadAll bool, _ dto.TransactionListQuery) ([]domain.Transaction, int64, error) {
 	var out []domain.Transaction
 	for _, tx := range m.store {

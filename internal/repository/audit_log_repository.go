@@ -6,6 +6,7 @@ import (
 
 	"github.com/art3mis/hokben-req-backend/internal/domain"
 	"github.com/art3mis/hokben-req-backend/internal/dto"
+	"github.com/art3mis/hokben-req-backend/internal/pkg/sanitize"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -38,8 +39,8 @@ func (r *auditLogRepository) List(ctx context.Context, tenantID uuid.UUID, q dto
 		base = base.Where("resource_type = ?", q.ResourceType)
 	}
 	if s := strings.TrimSpace(q.Search); s != "" {
-		like := "%" + s + "%"
-		base = base.Where("(COALESCE(actor_email, '') ILIKE ? OR action ILIKE ? OR resource_type ILIKE ?)", like, like, like)
+		like := "%" + sanitize.EscapeLikePattern(s) + "%"
+		base = base.Where(`(COALESCE(actor_email, '') || ' ' || action || ' ' || resource_type) ILIKE ? ESCAPE '\'`, like)
 	}
 
 	var total int64

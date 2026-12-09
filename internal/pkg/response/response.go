@@ -168,7 +168,10 @@ func MapError(c *gin.Context, err error) {
 		errors.Is(err, apperrors.ErrTokenInvalid),
 		errors.Is(err, apperrors.ErrTokenRevoked):
 		Unauthorized(c, err.Error())
-	case errors.Is(err, apperrors.ErrConflict), errors.Is(err, apperrors.ErrEmailTaken):
+	case errors.Is(err, apperrors.ErrConflict),
+		errors.Is(err, apperrors.ErrEmailTaken),
+		errors.Is(err, apperrors.ErrIdempotencyConflict),
+		errors.Is(err, apperrors.ErrIdempotencyInFlight):
 		WithMessage(c, http.StatusConflict, err.Error())
 	case errors.Is(err, apperrors.ErrInvalidInput), errors.Is(err, apperrors.ErrInvalidTransition):
 		BadRequest(c, err.Error())

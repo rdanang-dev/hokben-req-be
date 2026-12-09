@@ -6,8 +6,10 @@ import (
 
 	"github.com/art3mis/hokben-req-backend/internal/domain"
 	"github.com/art3mis/hokben-req-backend/internal/dto"
+	"github.com/art3mis/hokben-req-backend/internal/pkg/sanitize"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var allowedTxSortColumns = map[string]string{
@@ -20,6 +22,7 @@ var allowedTxSortColumns = map[string]string{
 type TransactionRepository interface {
 	Create(ctx context.Context, tx *domain.Transaction) error
 	GetByID(ctx context.Context, tenantID, id uuid.UUID) (*domain.Transaction, error)
+	GetByIDForUpdate(ctx context.Context, tenantID, id uuid.UUID) (*domain.Transaction, error)
 	List(ctx context.Context, tenantID, userID uuid.UUID, canReadAll bool, query dto.TransactionListQuery) ([]domain.Transaction, int64, error)
 	Update(ctx context.Context, tx *domain.Transaction) error
 	SoftDelete(ctx context.Context, tenantID, id uuid.UUID) error
@@ -56,6 +59,19 @@ func (r *transactionRepository) GetByID(ctx context.Context, tenantID, id uuid.U
 	return &tx, nil
 }
 
+// GetByIDForUpdate acquires a row-level FOR UPDATE lock inside an active transaction to prevent concurrent transition races.
+func (r *transactionRepository) GetByIDForUpdate(ctx context.Context, tenantID, id uuid.UUID) (*domain.Transaction, error) {
+	var tx domain.Transaction
+	err := ScopeByTenant(r.db.WithContext(ctx), tenantID).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ?", id).
+		First(&tx).Error
+	if err != nil {
+		return nil, err
+	}
+	return &tx, nil
+}
+
 func (r *transactionRepository) List(ctx context.Context, tenantID, userID uuid.UUID, canReadAll bool, q dto.TransactionListQuery) ([]domain.Transaction, int64, error) {
 	base := ScopeTransactionAccess(r.db.WithContext(ctx).Model(&domain.Transaction{}), tenantID, userID, canReadAll)
 
@@ -65,9 +81,18 @@ func (r *transactionRepository) List(ctx context.Context, tenantID, userID uuid.
 	if q.Category != "" {
 		base = base.Where("category = ?", q.Category)
 	}
-	if search := strings.TrimSpace(q.Search); search != "" {
-		like := "%" + search + "%"
-		base = base.Where("(reference_no || ' ' || title) ILIKE ?", like)
+
+	search := strings.TrimSpace(q.Search)
+	if search != "" {
+		like := "%" + sanitize.EscapeLikePattern(search) + "%"
+		if len([]rune(search)) >= 3 {
+			base = base.Where(
+				`((reference_no || ' ' || title) ILIKE ? ESCAPE '\' OR to_tsvector('simple', reference_no || ' ' || title || ' ' || COALESCE(description, '')) @@ websearch_to_tsquery('simple', ?) OR (? <% (reference_no || ' ' || title)))`,
+				like, search, search,
+			)
+		} else {
+			base = base.Where(`(reference_no || ' ' || title) ILIKE ? ESCAPE '\'`, like)
+		}
 	}
 
 	var total int64
@@ -87,17 +112,25 @@ func (r *transactionRepository) List(ctx context.Context, tenantID, userID uuid.
 		perPage = 100
 	}
 
-	sortCol := "created_at"
+	query := base
 	if col, ok := allowedTxSortColumns[q.SortBy]; ok {
-		sortCol = col
-	}
-	sortDir := "DESC"
-	if strings.EqualFold(q.SortDir, "asc") {
-		sortDir = "ASC"
+		sortDir := "DESC"
+		if strings.EqualFold(q.SortDir, "asc") {
+			sortDir = "ASC"
+		}
+		query = query.Order(col + " " + sortDir + ", id DESC")
+	} else if search != "" {
+		// Rank hybrid search hits by combined FTS relevance + trigram word similarity.
+		query = query.Order(clause.Expr{
+			SQL:  `(ts_rank(to_tsvector('simple', reference_no || ' ' || title || ' ' || COALESCE(description, '')), websearch_to_tsquery('simple', ?)) + word_similarity(?, reference_no || ' ' || title)) DESC, created_at DESC, id DESC`,
+			Vars: []interface{}{search, search},
+		})
+	} else {
+		query = query.Order("created_at DESC, id DESC")
 	}
 
 	var items []domain.Transaction
-	err := base.Order(sortCol + " " + sortDir + ", id DESC").
+	err := query.
 		Offset((page - 1) * perPage).
 		Limit(perPage).
 		Find(&items).Error

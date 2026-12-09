@@ -29,3 +29,9 @@ func HasXSSVector(input string) bool {
 		strings.Contains(lower, "onerror=") ||
 		strings.Contains(lower, "onload=")
 }
+
+// EscapeLikePattern escapes LIKE wildcards (\, %, _) so user search strings cannot trigger broad pattern scans.
+func EscapeLikePattern(input string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(strings.TrimSpace(input))
+}

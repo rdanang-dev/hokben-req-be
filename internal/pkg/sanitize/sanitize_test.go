@@ -15,4 +15,6 @@ func TestCleanTextAndHasXSSVector(t *testing.T) {
 
 	cleaned := sanitize.CleanText("  <b>Invoice</b> <script>alert(1)</script> #10  ")
 	assert.Equal(t, "Invoice  #10", cleaned)
+
+	assert.Equal(t, `100\%\_test\\path`, sanitize.EscapeLikePattern(` 100%_test\path `))
 }

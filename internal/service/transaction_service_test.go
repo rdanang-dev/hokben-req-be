@@ -37,6 +37,10 @@ func (r *fakeTxRepo) GetByID(_ context.Context, tenantID, id uuid.UUID) (*domain
 	return &cp, nil
 }
 
+func (r *fakeTxRepo) GetByIDForUpdate(ctx context.Context, tenantID, id uuid.UUID) (*domain.Transaction, error) {
+	return r.GetByID(ctx, tenantID, id)
+}
+
 func (r *fakeTxRepo) List(_ context.Context, tenantID, userID uuid.UUID, canReadAll bool, _ dto.TransactionListQuery) ([]domain.Transaction, int64, error) {
 	var out []domain.Transaction
 	for _, tx := range r.store {

@@ -191,6 +191,7 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, rdb *redis.Client, discordClie
 				txs.POST("",
 					middleware.RedisRateLimitMiddleware(rdb, "tx_write", 30, time.Minute, userKey),
 					middleware.RequirePermission(authzSvc, "transaction.create"),
+					middleware.IdempotencyMiddleware(rdb, 24*time.Hour),
 					txH.Create,
 				)
 				txs.PUT("/:id",
@@ -201,21 +202,25 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, rdb *redis.Client, discordClie
 				txs.POST("/:id/submit",
 					middleware.RedisRateLimitMiddleware(rdb, "tx_write", 30, time.Minute, userKey),
 					middleware.RequirePermission(authzSvc, "transaction.create"),
+					middleware.IdempotencyMiddleware(rdb, 24*time.Hour),
 					txH.Submit,
 				)
 				txs.POST("/:id/approve",
 					middleware.RedisRateLimitMiddleware(rdb, "tx_write", 30, time.Minute, userKey),
 					middleware.RequirePermission(authzSvc, "transaction.approve"),
+					middleware.IdempotencyMiddleware(rdb, 24*time.Hour),
 					txH.Approve,
 				)
 				txs.POST("/:id/reject",
 					middleware.RedisRateLimitMiddleware(rdb, "tx_write", 30, time.Minute, userKey),
 					middleware.RequirePermission(authzSvc, "transaction.approve"),
+					middleware.IdempotencyMiddleware(rdb, 24*time.Hour),
 					txH.Reject,
 				)
 				txs.POST("/:id/cancel",
 					middleware.RedisRateLimitMiddleware(rdb, "tx_write", 30, time.Minute, userKey),
 					middleware.RequirePermission(authzSvc, "transaction.update"),
+					middleware.IdempotencyMiddleware(rdb, 24*time.Hour),
 					txH.Cancel,
 				)
 				txs.DELETE("/:id",
