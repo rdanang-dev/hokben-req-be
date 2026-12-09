@@ -136,3 +136,31 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository_owner }}/hokben-req-be:${{ github.ref_name }}
             ghcr.io/${{ github.repository_owner }}/hokben-req-be:${{ github.sha }}
+
+  notify-discord:
+    name: Notify - Discord Pipeline Status & Logs
+    needs: [validate-secrets, test-backend, scan-sast-cve, build-image, migrate, publish]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Discord Webhook
+        if: secrets.DISCORD_PIPELINE_WEBHOOK != ''
+        env:
+          WEBHOOK_URL: ${{ secrets.DISCORD_PIPELINE_WEBHOOK }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STATUS: ${{ contains(needs.*.result, 'failure') && 'FAILED' || 'SUCCESS' }}
+        run: |
+          COLOR=3066993
+          if [ "$STATUS" = "FAILED" ]; then COLOR=15158332; fi
+          curl -sf -H "Content-Type: application/json" -d "{
+            \"embeds\": [{
+              \"title\": \"[${STATUS}] Backend Pipeline (${{ github.ref_name }})\",
+              \"color\": ${COLOR},
+              \"fields\": [
+                {\"name\": \"Repository\", \"value\": \"${{ github.repository }}\", \"inline\": true},
+                {\"name\": \"Branch\", \"value\": \"${{ github.ref_name }}\", \"inline\": true},
+                {\"name\": \"Commit\", \"value\": \"${{ github.sha }}\", \"inline\": false},
+                {\"name\": \"Logs\", \"value\": \"[View Workflow Logs](${RUN_URL})\", \"inline\": false}
+              ]
+            }]
+          }" "$WEBHOOK_URL"
