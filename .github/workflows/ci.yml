@@ -136,6 +136,9 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository_owner }}/hokben-req-be:${{ github.ref_name }}
             ghcr.io/${{ github.repository_owner }}/hokben-req-be:${{ github.sha }}
+      - name: Trigger Watchtower deploy on PC
+        if: secrets.WATCHTOWER_URL != '' && secrets.WATCHTOWER_TOKEN != ''
+        run: curl -sf -H "Authorization: Bearer ${{ secrets.WATCHTOWER_TOKEN }}" "${{ secrets.WATCHTOWER_URL }}"
 
   notify-discord:
     name: Notify - Discord Pipeline Status & Logs
