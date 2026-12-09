@@ -48,10 +48,13 @@ services:
     restart: "no"
 
   backend:
+    image: ghcr.io/rdanang-dev/hokben-req-be:${IMAGE_TAG:-main}
     build:
       context: .
     container_name: hokben-backend
     restart: unless-stopped
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
     environment:
       APP_ENV: ${APP_ENV:-development}
       APP_PORT: 8080
@@ -86,6 +89,14 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  watchtower:
+    image: containrrr/watchtower:latest
+    container_name: hokben-be-watchtower
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: --label-enable --interval 60 --cleanup
 
 volumes:
   hokben_pg_data:
