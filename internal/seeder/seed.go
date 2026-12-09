@@ -98,8 +98,11 @@ func Seed(ctx context.Context, db *gorm.DB, bcryptCost int) error {
 		return err
 	}
 
-	tenantA := ensureTenant(ctx, db, "PT Eka Bogainti (HokBen HQ & Central Kitchen)", "hokben-hq")
-	tenantB := ensureTenant(ctx, db, "PT Nippon Cold Chain Logistics (Vendor Tenant)", "nippon-coldchain")
+	tenantA := ensureTenant(ctx, db, "PT Eka Bogainti — Central Kitchen Ciracas", "hokben-hq")
+	tenantBogor := ensureTenant(ctx, db, "HokBen Regional Hub — Bogor", "hokben-bogor")
+	tenantJogja := ensureTenant(ctx, db, "HokBen Regional Hub — Yogyakarta", "hokben-jogja")
+	tenantSurabaya := ensureTenant(ctx, db, "HokBen Regional Hub — Surabaya", "hokben-surabaya")
+	tenantB := ensureTenant(ctx, db, "PT Citra Boga Kumala (Bandung Partner)", "citra-boga-bandung")
 
 	users := []struct {
 		email     string
@@ -109,12 +112,15 @@ func Seed(ctx context.Context, db *gorm.DB, bcryptCost int) error {
 		scopeType string
 	}{
 		{"superadmin@hokben.local", "Superadmin Platform (Global)", tenantA.ID, "superadmin", "global"},
-		{"admin@hokben.local", "Budi Santoso (Tenant Admin)", tenantA.ID, "tenant_admin", "tenant"},
+		{"admin@hokben.local", "Budi Santoso (Ciracas HQ Admin)", tenantA.ID, "tenant_admin", "tenant"},
 		{"approver@hokben.local", "Siti Rahayu (Regional Approver)", tenantA.ID, "approver", "tenant"},
 		{"staff@hokben.local", "Andi Pratama (Procurement Staff)", tenantA.ID, "staff", "tenant"},
 		{"staff2@hokben.local", "Rina Kusuma (Outlet Ops Staff)", tenantA.ID, "staff", "tenant"},
 		{"auditor@hokben.local", "Dewi Lestari (Internal Auditor)", tenantA.ID, "auditor", "tenant"},
-		{"admin@mitra.local", "Hendra Wijaya (Tenant B Admin)", tenantB.ID, "tenant_admin", "tenant"},
+		{"admin.bogor@hokben.local", "Agus Setiawan (Bogor Hub Admin)", tenantBogor.ID, "tenant_admin", "tenant"},
+		{"admin.jogja@hokben.local", "Ratna Sari (Yogyakarta Hub Admin)", tenantJogja.ID, "tenant_admin", "tenant"},
+		{"admin.surabaya@hokben.local", "Eko Prasetyo (Surabaya Hub Admin)", tenantSurabaya.ID, "tenant_admin", "tenant"},
+		{"admin@mitra.local", "Hendra Wijaya (Bandung Partner Admin)", tenantB.ID, "tenant_admin", "tenant"},
 	}
 
 	userMap := make(map[string]domain.User, len(users))
