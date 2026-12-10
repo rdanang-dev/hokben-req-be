@@ -109,7 +109,11 @@ func (s *transactionService) GetByID(ctx context.Context, actor ActorContext, id
 	for _, a := range actions {
 		extraIDs = append(extraIDs, a.ActorID)
 	}
-	userMap := s.loadUserMap(ctx, tx.TenantID, []domain.Transaction{*tx}, extraIDs...)
+	userTenantID := tx.TenantID
+	if isSuperAdmin {
+		userTenantID = uuid.Nil
+	}
+	userMap := s.loadUserMap(ctx, userTenantID, []domain.Transaction{*tx}, extraIDs...)
 	tenantMap, _ := s.txRepo.GetTenantNames(ctx, []uuid.UUID{tx.TenantID})
 	res := toTransactionResponse(*tx, userMap, tenantMap)
 	res.Timeline = buildTimeline(*tx, actions, userMap)
@@ -148,7 +152,11 @@ func (s *transactionService) List(ctx context.Context, actor ActorContext, q dto
 	}
 
 	// N+1 Prevention: batch-load all user names & tenant names across returned items.
-	userMap := s.loadUserMap(ctx, targetTenantID, items)
+	userTenantID := targetTenantID
+	if hasRole(actor.Roles, "superadmin") {
+		userTenantID = uuid.Nil
+	}
+	userMap := s.loadUserMap(ctx, userTenantID, items)
 	tenantIDs := make([]uuid.UUID, 0, len(items))
 	seenT := make(map[uuid.UUID]struct{})
 	for _, it := range items {

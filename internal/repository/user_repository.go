@@ -54,13 +54,15 @@ func (r *userRepository) GetByID(ctx context.Context, id uuid.UUID) (*domain.Use
 
 func (r *userRepository) GetByIDs(ctx context.Context, tenantID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]domain.User, error) {
 	result := make(map[uuid.UUID]domain.User)
-	if len(ids) == 0 || tenantID == uuid.Nil {
+	if len(ids) == 0 {
 		return result, nil
 	}
 	var users []domain.User
-	err := ScopeByTenant(r.db.WithContext(ctx), tenantID).
-		Where("id IN ?", ids).
-		Find(&users).Error
+	q := r.db.WithContext(ctx)
+	if tenantID != uuid.Nil {
+		q = ScopeByTenant(q, tenantID)
+	}
+	err := q.Where("id IN ?", ids).Find(&users).Error
 	if err != nil {
 		return nil, err
 	}
