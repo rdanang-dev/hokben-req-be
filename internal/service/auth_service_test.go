@@ -70,7 +70,7 @@ func TestAuthService_CompactJWTAndRefreshRotation(t *testing.T) {
 	require.NoError(t, err)
 	defer mr.Close()
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
-	defer rdb.Close()
+	defer func() { _ = rdb.Close() }()
 
 	hash, err := password.Hash("Secret#123", 4)
 	require.NoError(t, err)
