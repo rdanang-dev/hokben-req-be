@@ -103,6 +103,15 @@ func Seed(ctx context.Context, db *gorm.DB, bcryptCost int) error {
 	tenantJogja := ensureTenant(ctx, db, "HokBen Regional Hub — Yogyakarta", "hokben-jogja")
 	tenantSurabaya := ensureTenant(ctx, db, "HokBen Regional Hub — Surabaya", "hokben-surabaya")
 	tenantB := ensureTenant(ctx, db, "PT Citra Boga Kumala (Bandung Partner)", "citra-boga-bandung")
+	_ = ensureTenant(ctx, db, "HokBen Regional Hub — Semarang & Jateng", "hokben-semarang")
+	_ = ensureTenant(ctx, db, "HokBen Regional Hub — Bali & Nusra", "hokben-bali")
+	_ = ensureTenant(ctx, db, "HokBen Regional Hub — Medan & Sumut", "hokben-medan")
+	_ = ensureTenant(ctx, db, "HokBen Regional Hub — Palembang & Sumsel", "hokben-palembang")
+	_ = ensureTenant(ctx, db, "HokBen Regional Hub — Balikpapan & Kaltim", "hokben-kalimantan")
+	_ = ensureTenant(ctx, db, "HokBen Regional Hub — Makassar & Sulsel", "hokben-sulawesi")
+	_ = ensureTenant(ctx, db, "HokBen Regional Hub — Bekasi & Cikarang", "hokben-bekasi")
+	_ = ensureTenant(ctx, db, "Kemitraan Tani Pangalengan & Lembang", "partner-pangalengan")
+	_ = ensureTenant(ctx, db, "Kemitraan Tani Ciloto & Sukabumi", "partner-ciloto")
 
 	users := []struct {
 		email     string
@@ -373,12 +382,23 @@ SELECT
 		'HACCP & Halal Compliance Store Audit #'
 	])[1 + (g % 5)] || g::text,
 	'Automated high-volume seeded transaction for multi-tenant index & EXPLAIN ANALYZE verification #' || g::text,
-	(ARRAY['procurement', 'vendor_payout', 'reimbursement', 'operational'])[1 + (g % 4)],
+	CASE
+		WHEN ((g * 17 + g / 3) % 100) < 38 THEN 'procurement'
+		WHEN ((g * 17 + g / 3) % 100) < 65 THEN 'operational'
+		WHEN ((g * 17 + g / 3) % 100) < 86 THEN 'vendor_payout'
+		ELSE 'reimbursement'
+	END,
 	(250000 + ((g * 137) % 95000000))::numeric(18,2),
 	'IDR',
-	(ARRAY['draft', 'pending', 'approved', 'rejected'])[1 + (g % 4)],
-	CASE WHEN (g % 4) IN (1, 2, 3) THEN now() - ((g % 90) || ' days')::interval ELSE NULL END,
-	CASE WHEN (g % 4) IN (2, 3) THEN now() - ((g % 45) || ' days')::interval ELSE NULL END,
+	CASE
+		WHEN ((g * 7 + g / 4) % 100) < 65 THEN 'approved'
+		WHEN ((g * 7 + g / 4) % 100) < 80 THEN 'pending'
+		WHEN ((g * 7 + g / 4) % 100) < 90 THEN 'draft'
+		WHEN ((g * 7 + g / 4) % 100) < 97 THEN 'rejected'
+		ELSE 'cancelled'
+	END,
+	CASE WHEN ((g * 7 + g / 4) % 100) < 80 OR ((g * 7 + g / 4) % 100) >= 90 THEN now() - ((g % 90) || ' days')::interval ELSE NULL END,
+	CASE WHEN ((g * 7 + g / 4) % 100) < 65 OR (((g * 7 + g / 4) % 100) >= 90 AND ((g * 7 + g / 4) % 100) < 97) THEN now() - ((g % 45) || ' days')::interval ELSE NULL END,
 	now() - ((g * 30) || ' seconds')::interval,
 	now() - ((g * 30) || ' seconds')::interval
 FROM generate_series(1, ?) AS g

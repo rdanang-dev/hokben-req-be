@@ -27,13 +27,33 @@ type RejectTransactionRequest struct {
 }
 
 type TransactionListQuery struct {
-	Page     int    `form:"page"`
-	PerPage  int    `form:"per_page"`
-	Status   string `form:"status" binding:"omitempty,oneof=draft pending approved rejected cancelled"`
+	Page      int    `form:"page"`
+	PerPage   int    `form:"per_page"`
+	TenantID  string `form:"tenant_id" binding:"omitempty,uuid"`
+	Status    string `form:"status" binding:"omitempty,oneof=draft pending approved rejected cancelled"`
 	Category string `form:"category" binding:"omitempty,oneof=procurement reimbursement vendor_payout operational"`
-	Search   string `form:"search" binding:"max=100"`
-	SortBy   string `form:"sort_by" binding:"omitempty,oneof=created_at amount status reference_no"`
-	SortDir  string `form:"sort_dir" binding:"omitempty,oneof=asc desc"`
+	Search    string `form:"search" binding:"max=100"`
+	StartDate string `form:"start_date" binding:"omitempty,len=10"`
+	EndDate   string `form:"end_date" binding:"omitempty,len=10"`
+	SortBy    string `form:"sort_by" binding:"omitempty,oneof=created_at amount status reference_no"`
+	SortDir   string `form:"sort_dir" binding:"omitempty,oneof=asc desc"`
+}
+
+type CategoryBreakdown struct {
+	Procurement   int64 `json:"procurement"`
+	VendorPayout  int64 `json:"vendor_payout"`
+	Reimbursement int64 `json:"reimbursement"`
+	Operational   int64 `json:"operational"`
+}
+
+type TransactionSummaryResponse struct {
+	Total      int64                        `json:"total"`
+	Pending    int64                        `json:"pending"`
+	Approved   int64                        `json:"approved"`
+	Drafts     int64                        `json:"drafts"`
+	Rejected   int64                        `json:"rejected"`
+	Cancelled  int64                        `json:"cancelled"`
+	Categories map[string]CategoryBreakdown `json:"categories,omitempty"`
 }
 
 type TransactionTimelineItem struct {
@@ -47,6 +67,7 @@ type TransactionTimelineItem struct {
 type TransactionResponse struct {
 	ID              uuid.UUID                 `json:"id"`
 	TenantID        uuid.UUID                 `json:"tenant_id"`
+	TenantName      string                    `json:"tenant_name,omitempty"`
 	CreatedBy       uuid.UUID                 `json:"created_by"`
 	CreatedByName   string                    `json:"created_by_name,omitempty"`
 	ApprovedBy      *uuid.UUID                `json:"approved_by,omitempty"`
@@ -66,12 +87,24 @@ type TransactionResponse struct {
 	Timeline        []TransactionTimelineItem `json:"timeline,omitempty"`
 }
 
+type AuditLogSummaryResponse struct {
+	Total        int64 `json:"total"`
+	AuthLogin    int64 `json:"auth_login"`
+	TxCreate     int64 `json:"tx_create"`
+	TxSubmit     int64 `json:"tx_submit"`
+	TxApprove    int64 `json:"tx_approve"`
+	TxReject     int64 `json:"tx_reject"`
+	AccessDenied int64 `json:"access_denied"`
+}
+
 type AuditLogListQuery struct {
 	Page         int    `form:"page"`
 	PerPage      int    `form:"per_page"`
 	Action       string `form:"action" binding:"max=64"`
 	ResourceType string `form:"resource_type" binding:"max=64"`
 	Search       string `form:"search" binding:"max=100"`
+	StartDate    string `form:"start_date" binding:"omitempty,len=10"`
+	EndDate      string `form:"end_date" binding:"omitempty,len=10"`
 }
 
 type AuditLogResponse struct {

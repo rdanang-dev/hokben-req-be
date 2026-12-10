@@ -39,6 +39,36 @@ func (h *TransactionHandler) List(c *gin.Context) {
 	response.WithPagination(c, items, q.Page, q.PerPage, total)
 }
 
+func (h *TransactionHandler) ListTenants(c *gin.Context) {
+	var q struct {
+		Search  string `form:"search"`
+		Page    int    `form:"page"`
+		PerPage int    `form:"per_page"`
+	}
+	_ = c.ShouldBindQuery(&q)
+	if q.Page < 1 {
+		q.Page = 1
+	}
+	if q.PerPage < 1 {
+		q.PerPage = 10
+	}
+	tenants, total, err := h.txService.ListTenants(c.Request.Context(), q.Search, q.Page, q.PerPage)
+	if err != nil {
+		response.MapError(c, err)
+		return
+	}
+	response.WithPagination(c, tenants, q.Page, q.PerPage, total)
+}
+
+func (h *TransactionHandler) Summary(c *gin.Context) {
+	summary, err := h.txService.GetSummary(c.Request.Context(), actorFromContext(c), c.Query("tenant_id"))
+	if err != nil {
+		response.MapError(c, err)
+		return
+	}
+	response.OK(c, summary)
+}
+
 func (h *TransactionHandler) GetByID(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil || id == uuid.Nil {

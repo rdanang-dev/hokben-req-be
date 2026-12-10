@@ -38,6 +38,16 @@ func (h *AuditLogHandler) List(c *gin.Context) {
 	response.WithPagination(c, items, q.Page, q.PerPage, total)
 }
 
+func (h *AuditLogHandler) Summary(c *gin.Context) {
+	tenantID, _ := c.Get("tenantID")
+	summary, err := h.auditService.GetSummary(c.Request.Context(), tenantID.(uuid.UUID))
+	if err != nil {
+		response.MapError(c, err)
+		return
+	}
+	response.OK(c, summary)
+}
+
 func (h *AuditLogHandler) GetByID(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil || id == uuid.Nil {

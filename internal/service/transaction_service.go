@@ -27,7 +27,9 @@ type ActorContext struct {
 type TransactionService interface {
 	Create(ctx context.Context, actor ActorContext, req dto.CreateTransactionRequest) (*dto.TransactionResponse, error)
 	GetByID(ctx context.Context, actor ActorContext, id uuid.UUID) (*dto.TransactionResponse, error)
+	GetSummary(ctx context.Context, actor ActorContext, tenantFilter string) (*dto.TransactionSummaryResponse, error)
 	List(ctx context.Context, actor ActorContext, q dto.TransactionListQuery) ([]dto.TransactionResponse, int64, error)
+	ListTenants(ctx context.Context, search string, page, perPage int) ([]domain.Tenant, int64, error)
 	Update(ctx context.Context, actor ActorContext, id uuid.UUID, req dto.UpdateTransactionRequest) (*dto.TransactionResponse, error)
 	Submit(ctx context.Context, actor ActorContext, id uuid.UUID) (*dto.TransactionResponse, error)
 	Approve(ctx context.Context, actor ActorContext, id uuid.UUID) (*dto.TransactionResponse, error)
@@ -107,23 +109,58 @@ func (s *transactionService) GetByID(ctx context.Context, actor ActorContext, id
 		extraIDs = append(extraIDs, a.ActorID)
 	}
 	userMap := s.loadUserMap(ctx, actor.TenantID, []domain.Transaction{*tx}, extraIDs...)
-	res := toTransactionResponse(*tx, userMap)
+	tenantMap, _ := s.txRepo.GetTenantNames(ctx, []uuid.UUID{tx.TenantID})
+	res := toTransactionResponse(*tx, userMap, tenantMap)
 	res.Timeline = buildTimeline(*tx, actions, userMap)
 	return &res, nil
 }
 
+func (s *transactionService) GetSummary(ctx context.Context, actor ActorContext, tenantFilter string) (*dto.TransactionSummaryResponse, error) {
+	if hasRole(actor.Roles, "superadmin") {
+		if tenantFilter == "" {
+			return s.txRepo.GetSummary(ctx, actor.TenantID, actor.UserID, actor.CanReadAll, true)
+		}
+		if parsed, err := uuid.Parse(tenantFilter); err == nil && parsed != uuid.Nil {
+			return s.txRepo.GetSummary(ctx, parsed, actor.UserID, actor.CanReadAll)
+		}
+	}
+	return s.txRepo.GetSummary(ctx, actor.TenantID, actor.UserID, actor.CanReadAll)
+}
+
+func (s *transactionService) ListTenants(ctx context.Context, search string, page, perPage int) ([]domain.Tenant, int64, error) {
+	return s.txRepo.ListTenants(ctx, search, page, perPage)
+}
+
 func (s *transactionService) List(ctx context.Context, actor ActorContext, q dto.TransactionListQuery) ([]dto.TransactionResponse, int64, error) {
-	items, total, err := s.txRepo.List(ctx, actor.TenantID, actor.UserID, actor.CanReadAll, q)
+	targetTenantID := actor.TenantID
+	allTenants := false
+	if hasRole(actor.Roles, "superadmin") {
+		if q.TenantID == "" {
+			allTenants = true
+		} else if parsed, err := uuid.Parse(q.TenantID); err == nil && parsed != uuid.Nil {
+			targetTenantID = parsed
+		}
+	}
+	items, total, err := s.txRepo.List(ctx, targetTenantID, actor.UserID, actor.CanReadAll, q, allTenants)
 	if err != nil {
 		return nil, 0, err
 	}
 
-	// N+1 Prevention: batch-load all user names in 1 query.
-	userMap := s.loadUserMap(ctx, actor.TenantID, items)
+	// N+1 Prevention: batch-load all user names & tenant names across returned items.
+	userMap := s.loadUserMap(ctx, targetTenantID, items)
+	tenantIDs := make([]uuid.UUID, 0, len(items))
+	seenT := make(map[uuid.UUID]struct{})
+	for _, it := range items {
+		if _, ok := seenT[it.TenantID]; !ok {
+			seenT[it.TenantID] = struct{}{}
+			tenantIDs = append(tenantIDs, it.TenantID)
+		}
+	}
+	tenantMap, _ := s.txRepo.GetTenantNames(ctx, tenantIDs)
 
 	out := make([]dto.TransactionResponse, len(items))
 	for i, it := range items {
-		out[i] = toTransactionResponse(it, userMap)
+		out[i] = toTransactionResponse(it, userMap, tenantMap)
 	}
 	return out, total, nil
 }
@@ -536,7 +573,7 @@ func writeAuditInTx(ctx context.Context, auditRepo repository.AuditLogRepository
 	})
 }
 
-func toTransactionResponse(t domain.Transaction, users map[uuid.UUID]domain.User) dto.TransactionResponse {
+func toTransactionResponse(t domain.Transaction, users map[uuid.UUID]domain.User, tenants ...map[uuid.UUID]string) dto.TransactionResponse {
 	res := dto.TransactionResponse{
 		ID:              t.ID,
 		TenantID:        t.TenantID,
@@ -554,6 +591,11 @@ func toTransactionResponse(t domain.Transaction, users map[uuid.UUID]domain.User
 		DecidedAt:       t.DecidedAt,
 		CreatedAt:       t.CreatedAt,
 		UpdatedAt:       t.UpdatedAt,
+	}
+	if len(tenants) > 0 && tenants[0] != nil {
+		if name, ok := tenants[0][t.TenantID]; ok {
+			res.TenantName = name
+		}
 	}
 	if users != nil {
 		if u, ok := users[t.CreatedBy]; ok {

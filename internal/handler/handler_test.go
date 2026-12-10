@@ -101,6 +101,12 @@ func (m *mockTxService) Cancel(_ context.Context, _ service.ActorContext, id uui
 func (m *mockTxService) Delete(_ context.Context, _ service.ActorContext, _ uuid.UUID) error {
 	return nil
 }
+func (m *mockTxService) GetSummary(_ context.Context, _ service.ActorContext, _ string) (*dto.TransactionSummaryResponse, error) {
+	return &dto.TransactionSummaryResponse{Total: 1, Pending: 0, Approved: 1, Drafts: 0}, nil
+}
+func (m *mockTxService) ListTenants(_ context.Context, _ string, _, _ int) ([]domain.Tenant, int64, error) {
+	return nil, 0, nil
+}
 
 type mockAuditService struct{}
 
@@ -108,6 +114,9 @@ func (m *mockAuditService) Record(_ context.Context, _ uuid.UUID, _ *uuid.UUID, 
 }
 func (m *mockAuditService) List(_ context.Context, tid uuid.UUID, _ dto.AuditLogListQuery) ([]dto.AuditLogResponse, int64, error) {
 	return []dto.AuditLogResponse{{ID: uuid.New(), TenantID: tid, Action: "TX_CREATE"}}, 1, nil
+}
+func (m *mockAuditService) GetSummary(_ context.Context, _ uuid.UUID) (*dto.AuditLogSummaryResponse, error) {
+	return &dto.AuditLogSummaryResponse{Total: 1, AuthLogin: 1}, nil
 }
 func (m *mockAuditService) GetByID(_ context.Context, tid, id uuid.UUID) (*dto.AuditLogResponse, error) {
 	return &dto.AuditLogResponse{ID: id, TenantID: tid, Action: "TX_CREATE"}, nil

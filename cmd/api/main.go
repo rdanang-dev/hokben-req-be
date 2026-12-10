@@ -179,6 +179,10 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, rdb *redis.Client, discordClie
 				middleware.RequirePermission(authzSvc, "user.read"),
 				authH.ListUsers,
 			)
+			protected.GET("/tenants",
+				middleware.RequirePermission(authzSvc, "transaction.read"),
+				txH.ListTenants,
+			)
 			protected.POST("/authz/flush",
 				middleware.RequirePermission(authzSvc, "role.manage"),
 				authH.FlushAuthz,
@@ -187,6 +191,7 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, rdb *redis.Client, discordClie
 			txs := protected.Group("/transactions")
 			{
 				txs.GET("", middleware.RequirePermission(authzSvc, "transaction.read"), txH.List)
+				txs.GET("/summary", middleware.RequirePermission(authzSvc, "transaction.read"), txH.Summary)
 				txs.GET("/:id", middleware.RequirePermission(authzSvc, "transaction.read"), txH.GetByID)
 				txs.POST("",
 					middleware.RedisRateLimitMiddleware(rdb, "tx_write", 30, time.Minute, userKey),
@@ -234,6 +239,7 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, rdb *redis.Client, discordClie
 			audits.Use(middleware.RequirePermission(authzSvc, "audit.read"))
 			{
 				audits.GET("", auditH.List)
+				audits.GET("/summary", auditH.Summary)
 				audits.GET("/:id", auditH.GetByID)
 			}
 		}

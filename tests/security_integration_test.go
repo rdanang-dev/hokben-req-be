@@ -57,7 +57,10 @@ func (m *memTxRepo) GetByID(_ context.Context, tenantID, id uuid.UUID) (*domain.
 func (m *memTxRepo) GetByIDForUpdate(ctx context.Context, tenantID, id uuid.UUID) (*domain.Transaction, error) {
 	return m.GetByID(ctx, tenantID, id)
 }
-func (m *memTxRepo) List(_ context.Context, tenantID, userID uuid.UUID, canReadAll bool, _ dto.TransactionListQuery) ([]domain.Transaction, int64, error) {
+func (m *memTxRepo) GetSummary(_ context.Context, _ uuid.UUID, _ uuid.UUID, _ bool, _ ...bool) (*dto.TransactionSummaryResponse, error) {
+	return &dto.TransactionSummaryResponse{}, nil
+}
+func (m *memTxRepo) List(_ context.Context, tenantID, userID uuid.UUID, canReadAll bool, _ dto.TransactionListQuery, _ ...bool) ([]domain.Transaction, int64, error) {
 	var out []domain.Transaction
 	for _, tx := range m.store {
 		if tx.TenantID != tenantID {
@@ -86,6 +89,12 @@ func (m *memTxRepo) CreateApprovalAction(_ context.Context, _ *domain.ApprovalAc
 func (m *memTxRepo) ListApprovalActions(_ context.Context, _, _ uuid.UUID) ([]domain.ApprovalAction, error) {
 	return nil, nil
 }
+func (m *memTxRepo) GetTenantNames(_ context.Context, _ []uuid.UUID) (map[uuid.UUID]string, error) {
+	return map[uuid.UUID]string{}, nil
+}
+func (m *memTxRepo) ListTenants(_ context.Context, _ string, _, _ int) ([]domain.Tenant, int64, error) {
+	return nil, 0, nil
+}
 func (m *memTxRepo) RunInTx(_ context.Context, fn func(repository.TransactionRepository, repository.AuditLogRepository) error) error {
 	return fn(m, &memAuditRepo{})
 }
@@ -95,6 +104,9 @@ type memAuditRepo struct{}
 func (m *memAuditRepo) Create(_ context.Context, _ *domain.AuditLog) error { return nil }
 func (m *memAuditRepo) List(_ context.Context, _ uuid.UUID, _ dto.AuditLogListQuery) ([]domain.AuditLog, int64, error) {
 	return nil, 0, nil
+}
+func (m *memAuditRepo) GetSummary(_ context.Context, _ uuid.UUID) (*dto.AuditLogSummaryResponse, error) {
+	return &dto.AuditLogSummaryResponse{}, nil
 }
 func (m *memAuditRepo) GetByID(_ context.Context, _, _ uuid.UUID) (*domain.AuditLog, error) {
 	return nil, errors.New("not found")

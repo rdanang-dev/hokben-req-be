@@ -20,6 +20,7 @@ type AuditMeta struct {
 type AuditLogService interface {
 	Record(ctx context.Context, tenantID uuid.UUID, actorID *uuid.UUID, actorEmail *string, action, resourceType string, resourceID *uuid.UUID, meta AuditMeta, extra map[string]interface{})
 	List(ctx context.Context, tenantID uuid.UUID, q dto.AuditLogListQuery) ([]dto.AuditLogResponse, int64, error)
+	GetSummary(ctx context.Context, tenantID uuid.UUID) (*dto.AuditLogSummaryResponse, error)
 	GetByID(ctx context.Context, tenantID, id uuid.UUID) (*dto.AuditLogResponse, error)
 }
 
@@ -71,6 +72,10 @@ func (s *auditLogService) List(ctx context.Context, tenantID uuid.UUID, q dto.Au
 		out[i] = toAuditLogResponse(it)
 	}
 	return out, total, nil
+}
+
+func (s *auditLogService) GetSummary(ctx context.Context, tenantID uuid.UUID) (*dto.AuditLogSummaryResponse, error) {
+	return s.repo.GetSummary(ctx, tenantID)
 }
 
 func (s *auditLogService) GetByID(ctx context.Context, tenantID, id uuid.UUID) (*dto.AuditLogResponse, error) {

@@ -41,7 +41,11 @@ func (r *fakeTxRepo) GetByIDForUpdate(ctx context.Context, tenantID, id uuid.UUI
 	return r.GetByID(ctx, tenantID, id)
 }
 
-func (r *fakeTxRepo) List(_ context.Context, tenantID, userID uuid.UUID, canReadAll bool, _ dto.TransactionListQuery) ([]domain.Transaction, int64, error) {
+func (r *fakeTxRepo) GetSummary(_ context.Context, _ uuid.UUID, _ uuid.UUID, _ bool, _ ...bool) (*dto.TransactionSummaryResponse, error) {
+	return &dto.TransactionSummaryResponse{}, nil
+}
+
+func (r *fakeTxRepo) List(_ context.Context, tenantID, userID uuid.UUID, canReadAll bool, _ dto.TransactionListQuery, _ ...bool) ([]domain.Transaction, int64, error) {
 	var out []domain.Transaction
 	for _, tx := range r.store {
 		if tx.TenantID != tenantID {
@@ -76,6 +80,14 @@ func (r *fakeTxRepo) ListApprovalActions(_ context.Context, _, _ uuid.UUID) ([]d
 	return nil, nil
 }
 
+func (r *fakeTxRepo) GetTenantNames(_ context.Context, _ []uuid.UUID) (map[uuid.UUID]string, error) {
+	return map[uuid.UUID]string{}, nil
+}
+
+func (r *fakeTxRepo) ListTenants(_ context.Context, _ string, _, _ int) ([]domain.Tenant, int64, error) {
+	return nil, 0, nil
+}
+
 func (r *fakeTxRepo) RunInTx(_ context.Context, fn func(repository.TransactionRepository, repository.AuditLogRepository) error) error {
 	return fn(r, &fakeAuditRepo{})
 }
@@ -91,6 +103,10 @@ func (a *fakeAuditRepo) Create(_ context.Context, log *domain.AuditLog) error {
 
 func (a *fakeAuditRepo) List(_ context.Context, _ uuid.UUID, _ dto.AuditLogListQuery) ([]domain.AuditLog, int64, error) {
 	return a.logs, int64(len(a.logs)), nil
+}
+
+func (a *fakeAuditRepo) GetSummary(_ context.Context, _ uuid.UUID) (*dto.AuditLogSummaryResponse, error) {
+	return &dto.AuditLogSummaryResponse{}, nil
 }
 
 func (a *fakeAuditRepo) GetByID(_ context.Context, _ uuid.UUID, _ uuid.UUID) (*domain.AuditLog, error) {
