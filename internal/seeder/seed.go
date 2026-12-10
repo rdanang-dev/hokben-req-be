@@ -320,11 +320,12 @@ func Seed(ctx context.Context, db *gorm.DB, bcryptCost int) error {
 			"seeded":       true,
 		})
 		action := "TX_CREATE"
-		if sampleTxs[i].Status == domain.TxStatusApproved {
+		switch sampleTxs[i].Status {
+		case domain.TxStatusApproved:
 			action = "TX_APPROVE"
-		} else if sampleTxs[i].Status == domain.TxStatusRejected {
+		case domain.TxStatusRejected:
 			action = "TX_REJECT"
-		} else if sampleTxs[i].Status == domain.TxStatusPending {
+		case domain.TxStatusPending:
 			action = "TX_SUBMIT"
 		}
 		_ = db.WithContext(ctx).Create(&domain.AuditLog{

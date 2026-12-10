@@ -119,7 +119,7 @@ func TestSecurity_RedisRateLimitAndTokenRevocation(t *testing.T) {
 	defer mr.Close()
 
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
-	defer rdb.Close()
+	defer func() { _ = rdb.Close() }()
 
 	jwtUtil := jwt.New(config.JWTConfig{
 		Secret:        "integration-test-secret-32-bytes-long",

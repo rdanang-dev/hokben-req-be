@@ -73,7 +73,7 @@ func AuthMiddleware(jwtUtil *jwt.JWTUtil, rdb *redis.Client, authz ...AuthzVersi
 		// Check global authorization kill stamp (authz:changed_at)
 		if len(authz) > 0 && authz[0] != nil && claims.IssuedAt != nil {
 			changedAt, err := authz[0].AuthorizationChangedAt(c.Request.Context())
-			if err == nil && !claims.IssuedAt.Time.After(changedAt) {
+			if err == nil && !claims.IssuedAt.After(changedAt) {
 				response.Unauthorized(c, "Token invalidated")
 				c.Abort()
 				return

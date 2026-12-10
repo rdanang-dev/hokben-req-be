@@ -25,7 +25,7 @@ func TestIdempotencyMiddleware_ReplayAndPayloadConflict(t *testing.T) {
 	defer mr.Close()
 
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
-	defer rdb.Close()
+	defer func() { _ = rdb.Close() }()
 
 	tenantID := uuid.New()
 	userID := uuid.New()

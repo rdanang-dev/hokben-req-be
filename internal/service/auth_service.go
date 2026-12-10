@@ -154,7 +154,7 @@ func (s *authService) RefreshToken(ctx context.Context, refreshToken string) (*d
 
 	if s.authz != nil && claims.IssuedAt != nil {
 		changedAt, err := s.authz.AuthorizationChangedAt(ctx)
-		if err == nil && !claims.IssuedAt.Time.After(changedAt) {
+		if err == nil && !claims.IssuedAt.After(changedAt) {
 			return nil, apperrors.ErrTokenRevoked
 		}
 	}
