@@ -28,17 +28,17 @@ func (r *fakeTxRepo) Create(_ context.Context, tx *domain.Transaction) error {
 	return nil
 }
 
-func (r *fakeTxRepo) GetByID(_ context.Context, tenantID, id uuid.UUID) (*domain.Transaction, error) {
+func (r *fakeTxRepo) GetByID(_ context.Context, tenantID, id uuid.UUID, allTenants ...bool) (*domain.Transaction, error) {
 	tx, ok := r.store[id]
-	if !ok || tx.TenantID != tenantID {
+	if !ok || ((len(allTenants) == 0 || !allTenants[0]) && tx.TenantID != tenantID) {
 		return nil, errors.New("not found")
 	}
 	cp := *tx
 	return &cp, nil
 }
 
-func (r *fakeTxRepo) GetByIDForUpdate(ctx context.Context, tenantID, id uuid.UUID) (*domain.Transaction, error) {
-	return r.GetByID(ctx, tenantID, id)
+func (r *fakeTxRepo) GetByIDForUpdate(ctx context.Context, tenantID, id uuid.UUID, allTenants ...bool) (*domain.Transaction, error) {
+	return r.GetByID(ctx, tenantID, id, allTenants...)
 }
 
 func (r *fakeTxRepo) GetSummary(_ context.Context, _ uuid.UUID, _ uuid.UUID, _ bool, _ ...bool) (*dto.TransactionSummaryResponse, error) {

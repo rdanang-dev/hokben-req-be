@@ -22,8 +22,8 @@ var allowedTxSortColumns = map[string]string{
 
 type TransactionRepository interface {
 	Create(ctx context.Context, tx *domain.Transaction) error
-	GetByID(ctx context.Context, tenantID, id uuid.UUID) (*domain.Transaction, error)
-	GetByIDForUpdate(ctx context.Context, tenantID, id uuid.UUID) (*domain.Transaction, error)
+	GetByID(ctx context.Context, tenantID, id uuid.UUID, allTenants ...bool) (*domain.Transaction, error)
+	GetByIDForUpdate(ctx context.Context, tenantID, id uuid.UUID, allTenants ...bool) (*domain.Transaction, error)
 	GetSummary(ctx context.Context, tenantID, userID uuid.UUID, canReadAll bool, allTenants ...bool) (*dto.TransactionSummaryResponse, error)
 	List(ctx context.Context, tenantID, userID uuid.UUID, canReadAll bool, query dto.TransactionListQuery, allTenants ...bool) ([]domain.Transaction, int64, error)
 	ListTenants(ctx context.Context, search string, page, perPage int) ([]domain.Tenant, int64, error)
@@ -53,11 +53,13 @@ func (r *transactionRepository) Create(ctx context.Context, tx *domain.Transacti
 	return r.db.WithContext(ctx).Create(tx).Error
 }
 
-func (r *transactionRepository) GetByID(ctx context.Context, tenantID, id uuid.UUID) (*domain.Transaction, error) {
+func (r *transactionRepository) GetByID(ctx context.Context, tenantID, id uuid.UUID, allTenants ...bool) (*domain.Transaction, error) {
 	var tx domain.Transaction
-	err := ScopeByTenant(r.db.WithContext(ctx), tenantID).
-		Where("id = ?", id).
-		First(&tx).Error
+	q := r.db.WithContext(ctx)
+	if len(allTenants) == 0 || !allTenants[0] {
+		q = ScopeByTenant(q, tenantID)
+	}
+	err := q.Where("id = ?", id).First(&tx).Error
 	if err != nil {
 		return nil, err
 	}
@@ -65,10 +67,13 @@ func (r *transactionRepository) GetByID(ctx context.Context, tenantID, id uuid.U
 }
 
 // GetByIDForUpdate acquires a row-level FOR UPDATE lock inside an active transaction to prevent concurrent transition races.
-func (r *transactionRepository) GetByIDForUpdate(ctx context.Context, tenantID, id uuid.UUID) (*domain.Transaction, error) {
+func (r *transactionRepository) GetByIDForUpdate(ctx context.Context, tenantID, id uuid.UUID, allTenants ...bool) (*domain.Transaction, error) {
 	var tx domain.Transaction
-	err := ScopeByTenant(r.db.WithContext(ctx), tenantID).
-		Clauses(clause.Locking{Strength: "UPDATE"}).
+	q := r.db.WithContext(ctx)
+	if len(allTenants) == 0 || !allTenants[0] {
+		q = ScopeByTenant(q, tenantID)
+	}
+	err := q.Clauses(clause.Locking{Strength: "UPDATE"}).
 		Where("id = ?", id).
 		First(&tx).Error
 	if err != nil {
