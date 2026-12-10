@@ -2,7 +2,7 @@ name: Backend DevSecOps Pipeline
 
 on:
   push:
-    branches: [main, staging]
+    branches: [main]
 
 permissions:
   contents: read
