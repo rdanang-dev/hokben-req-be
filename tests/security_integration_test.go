@@ -46,16 +46,16 @@ func (m *memTxRepo) Create(_ context.Context, tx *domain.Transaction) error {
 	m.store[tx.ID] = tx
 	return nil
 }
-func (m *memTxRepo) GetByID(_ context.Context, tenantID, id uuid.UUID) (*domain.Transaction, error) {
+func (m *memTxRepo) GetByID(_ context.Context, tenantID, id uuid.UUID, allTenants ...bool) (*domain.Transaction, error) {
 	tx, ok := m.store[id]
-	if !ok || tx.TenantID != tenantID {
+	if !ok || ((len(allTenants) == 0 || !allTenants[0]) && tx.TenantID != tenantID) {
 		return nil, errors.New("not found")
 	}
 	cp := *tx
 	return &cp, nil
 }
-func (m *memTxRepo) GetByIDForUpdate(ctx context.Context, tenantID, id uuid.UUID) (*domain.Transaction, error) {
-	return m.GetByID(ctx, tenantID, id)
+func (m *memTxRepo) GetByIDForUpdate(ctx context.Context, tenantID, id uuid.UUID, allTenants ...bool) (*domain.Transaction, error) {
+	return m.GetByID(ctx, tenantID, id, allTenants...)
 }
 func (m *memTxRepo) GetSummary(_ context.Context, _ uuid.UUID, _ uuid.UUID, _ bool, _ ...bool) (*dto.TransactionSummaryResponse, error) {
 	return &dto.TransactionSummaryResponse{}, nil

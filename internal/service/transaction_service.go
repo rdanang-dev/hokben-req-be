@@ -93,22 +93,23 @@ func (s *transactionService) Create(ctx context.Context, actor ActorContext, req
 }
 
 func (s *transactionService) GetByID(ctx context.Context, actor ActorContext, id uuid.UUID) (*dto.TransactionResponse, error) {
-	tx, err := s.txRepo.GetByID(ctx, actor.TenantID, id)
+	isSuperAdmin := hasRole(actor.Roles, "superadmin")
+	tx, err := s.txRepo.GetByID(ctx, actor.TenantID, id, isSuperAdmin)
 	if err != nil {
 		return nil, apperrors.ErrNotFound
 	}
 
-	if !actor.CanReadAll && tx.CreatedBy != actor.UserID {
+	if !isSuperAdmin && !actor.CanReadAll && tx.CreatedBy != actor.UserID {
 		s.recordAccessDenied(ctx, actor, id, "read_other_user_transaction")
 		return nil, apperrors.ErrForbidden
 	}
 
-	actions, _ := s.txRepo.ListApprovalActions(ctx, actor.TenantID, id)
+	actions, _ := s.txRepo.ListApprovalActions(ctx, tx.TenantID, id)
 	extraIDs := make([]uuid.UUID, 0, len(actions))
 	for _, a := range actions {
 		extraIDs = append(extraIDs, a.ActorID)
 	}
-	userMap := s.loadUserMap(ctx, actor.TenantID, []domain.Transaction{*tx}, extraIDs...)
+	userMap := s.loadUserMap(ctx, tx.TenantID, []domain.Transaction{*tx}, extraIDs...)
 	tenantMap, _ := s.txRepo.GetTenantNames(ctx, []uuid.UUID{tx.TenantID})
 	res := toTransactionResponse(*tx, userMap, tenantMap)
 	res.Timeline = buildTimeline(*tx, actions, userMap)
@@ -173,7 +174,7 @@ func (s *transactionService) Update(ctx context.Context, actor ActorContext, id 
 	var updated *domain.Transaction
 	var deniedReason string
 	err := s.txRepo.RunInTx(ctx, func(txRepo repository.TransactionRepository, auditRepo repository.AuditLogRepository) error {
-		tx, err := txRepo.GetByIDForUpdate(ctx, actor.TenantID, id)
+		tx, err := txRepo.GetByIDForUpdate(ctx, actor.TenantID, id, hasRole(actor.Roles, "superadmin"))
 		if err != nil {
 			return apperrors.ErrNotFound
 		}
@@ -217,7 +218,7 @@ func (s *transactionService) Submit(ctx context.Context, actor ActorContext, id 
 	var updated *domain.Transaction
 	var deniedReason string
 	err := s.txRepo.RunInTx(ctx, func(txRepo repository.TransactionRepository, auditRepo repository.AuditLogRepository) error {
-		tx, err := txRepo.GetByIDForUpdate(ctx, actor.TenantID, id)
+		tx, err := txRepo.GetByIDForUpdate(ctx, actor.TenantID, id, hasRole(actor.Roles, "superadmin"))
 		if err != nil {
 			return apperrors.ErrNotFound
 		}
@@ -267,7 +268,7 @@ func (s *transactionService) Approve(ctx context.Context, actor ActorContext, id
 	var updated *domain.Transaction
 	var deniedReason string
 	err := s.txRepo.RunInTx(ctx, func(txRepo repository.TransactionRepository, auditRepo repository.AuditLogRepository) error {
-		tx, err := txRepo.GetByIDForUpdate(ctx, actor.TenantID, id)
+		tx, err := txRepo.GetByIDForUpdate(ctx, actor.TenantID, id, hasRole(actor.Roles, "superadmin"))
 		if err != nil {
 			return apperrors.ErrNotFound
 		}
@@ -325,7 +326,7 @@ func (s *transactionService) Reject(ctx context.Context, actor ActorContext, id 
 	var updated *domain.Transaction
 	var deniedReason string
 	err := s.txRepo.RunInTx(ctx, func(txRepo repository.TransactionRepository, auditRepo repository.AuditLogRepository) error {
-		tx, err := txRepo.GetByIDForUpdate(ctx, actor.TenantID, id)
+		tx, err := txRepo.GetByIDForUpdate(ctx, actor.TenantID, id, hasRole(actor.Roles, "superadmin"))
 		if err != nil {
 			return apperrors.ErrNotFound
 		}
@@ -379,7 +380,7 @@ func (s *transactionService) Cancel(ctx context.Context, actor ActorContext, id 
 	var updated *domain.Transaction
 	var deniedReason string
 	err := s.txRepo.RunInTx(ctx, func(txRepo repository.TransactionRepository, auditRepo repository.AuditLogRepository) error {
-		tx, err := txRepo.GetByIDForUpdate(ctx, actor.TenantID, id)
+		tx, err := txRepo.GetByIDForUpdate(ctx, actor.TenantID, id, hasRole(actor.Roles, "superadmin"))
 		if err != nil {
 			return apperrors.ErrNotFound
 		}
@@ -426,7 +427,7 @@ func (s *transactionService) Cancel(ctx context.Context, actor ActorContext, id 
 func (s *transactionService) Delete(ctx context.Context, actor ActorContext, id uuid.UUID) error {
 	var deniedReason string
 	err := s.txRepo.RunInTx(ctx, func(txRepo repository.TransactionRepository, auditRepo repository.AuditLogRepository) error {
-		tx, err := txRepo.GetByIDForUpdate(ctx, actor.TenantID, id)
+		tx, err := txRepo.GetByIDForUpdate(ctx, actor.TenantID, id, hasRole(actor.Roles, "superadmin"))
 		if err != nil {
 			return apperrors.ErrNotFound
 		}
@@ -438,7 +439,7 @@ func (s *transactionService) Delete(ctx context.Context, actor ActorContext, id 
 			return apperrors.ErrInvalidTransition
 		}
 
-		if err := txRepo.SoftDelete(ctx, actor.TenantID, id); err != nil {
+		if err := txRepo.SoftDelete(ctx, tx.TenantID, id); err != nil {
 			return err
 		}
 		return writeAuditInTx(ctx, auditRepo, actor, "TX_DELETE", id, map[string]interface{}{
