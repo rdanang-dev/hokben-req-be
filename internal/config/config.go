@@ -62,6 +62,7 @@ func Load() (*Config, error) {
 		if env == "production" || env == "staging" {
 			return nil, fmt.Errorf("JWT_SECRET must be set in %s environment", env)
 		}
+		// #nosec G101 -- dev-only fallback; production/staging require JWT_SECRET env var
 		jwtSecret = "dev-only-insecure-secret-do-not-use-in-prod-32bytes"
 	}
 	if (env == "production" || env == "staging") && len(jwtSecret) < 32 {
@@ -150,6 +151,7 @@ func getEnvDuration(key string, fallback time.Duration) time.Duration {
 }
 
 func loadDotEnv(path string) {
+	// #nosec G304 -- reads local .env file path provided by caller
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return
