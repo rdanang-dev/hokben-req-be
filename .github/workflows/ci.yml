@@ -111,10 +111,10 @@ jobs:
           SEED_BULK_COUNT: "100"
         run: go run ./cmd/api --seed-only
       - name: Migrate Target Environment (if DEPLOY_DATABASE_URL is set)
-        if: secrets.DEPLOY_DATABASE_URL != ''
         env:
           TARGET_DSN: ${{ secrets.DEPLOY_DATABASE_URL }}
         run: |
+          if [ -z "$TARGET_DSN" ]; then exit 0; fi
           migrate -path migrations -database "$TARGET_DSN" up
           migrate -path migrations -database "$TARGET_DSN" version
 
@@ -137,8 +137,13 @@ jobs:
             ghcr.io/${{ github.repository_owner }}/hokben-req-be:${{ github.ref_name }}
             ghcr.io/${{ github.repository_owner }}/hokben-req-be:${{ github.sha }}
       - name: Trigger Watchtower deploy on PC
-        if: secrets.WATCHTOWER_URL != '' && secrets.WATCHTOWER_TOKEN != ''
-        run: curl -sf -H "Authorization: Bearer ${{ secrets.WATCHTOWER_TOKEN }}" "${{ secrets.WATCHTOWER_URL }}"
+        env:
+          WATCHTOWER_URL: ${{ secrets.WATCHTOWER_URL }}
+          WATCHTOWER_TOKEN: ${{ secrets.WATCHTOWER_TOKEN }}
+        run: |
+          if [ -n "$WATCHTOWER_URL" ] && [ -n "$WATCHTOWER_TOKEN" ]; then
+            curl -sf -H "Authorization: Bearer $WATCHTOWER_TOKEN" "$WATCHTOWER_URL"
+          fi
 
   notify-discord:
     name: Notify - Discord Pipeline Status & Logs
@@ -147,12 +152,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Send Discord Webhook
-        if: secrets.DISCORD_PIPELINE_WEBHOOK != ''
         env:
           WEBHOOK_URL: ${{ secrets.DISCORD_PIPELINE_WEBHOOK }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           STATUS: ${{ contains(needs.*.result, 'failure') && 'FAILED' || 'SUCCESS' }}
         run: |
+          if [ -z "$WEBHOOK_URL" ]; then exit 0; fi
           COLOR=3066993
           if [ "$STATUS" = "FAILED" ]; then COLOR=15158332; fi
           curl -sf -H "Content-Type: application/json" -d "{
