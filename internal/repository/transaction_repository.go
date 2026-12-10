@@ -27,6 +27,7 @@ type TransactionRepository interface {
 	Update(ctx context.Context, tx *domain.Transaction) error
 	SoftDelete(ctx context.Context, tenantID, id uuid.UUID) error
 	CreateApprovalAction(ctx context.Context, action *domain.ApprovalAction) error
+	ListApprovalActions(ctx context.Context, tenantID, transactionID uuid.UUID) ([]domain.ApprovalAction, error)
 	RunInTx(ctx context.Context, fn func(txRepo TransactionRepository, auditRepo AuditLogRepository) error) error
 }
 
@@ -151,4 +152,13 @@ func (r *transactionRepository) SoftDelete(ctx context.Context, tenantID, id uui
 
 func (r *transactionRepository) CreateApprovalAction(ctx context.Context, action *domain.ApprovalAction) error {
 	return r.db.WithContext(ctx).Create(action).Error
+}
+
+func (r *transactionRepository) ListApprovalActions(ctx context.Context, tenantID, transactionID uuid.UUID) ([]domain.ApprovalAction, error) {
+	var actions []domain.ApprovalAction
+	err := r.db.WithContext(ctx).
+		Where("tenant_id = ? AND transaction_id = ?", tenantID, transactionID).
+		Order("created_at ASC").
+		Find(&actions).Error
+	return actions, err
 }

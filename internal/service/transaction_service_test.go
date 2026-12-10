@@ -72,6 +72,10 @@ func (r *fakeTxRepo) CreateApprovalAction(_ context.Context, _ *domain.ApprovalA
 	return nil
 }
 
+func (r *fakeTxRepo) ListApprovalActions(_ context.Context, _, _ uuid.UUID) ([]domain.ApprovalAction, error) {
+	return nil, nil
+}
+
 func (r *fakeTxRepo) RunInTx(_ context.Context, fn func(repository.TransactionRepository, repository.AuditLogRepository) error) error {
 	return fn(r, &fakeAuditRepo{})
 }

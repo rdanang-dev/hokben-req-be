@@ -83,6 +83,9 @@ func (m *memTxRepo) SoftDelete(_ context.Context, tenantID, id uuid.UUID) error 
 func (m *memTxRepo) CreateApprovalAction(_ context.Context, _ *domain.ApprovalAction) error {
 	return nil
 }
+func (m *memTxRepo) ListApprovalActions(_ context.Context, _, _ uuid.UUID) ([]domain.ApprovalAction, error) {
+	return nil, nil
+}
 func (m *memTxRepo) RunInTx(_ context.Context, fn func(repository.TransactionRepository, repository.AuditLogRepository) error) error {
 	return fn(m, &memAuditRepo{})
 }

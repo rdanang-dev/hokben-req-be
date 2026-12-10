@@ -36,25 +36,34 @@ type TransactionListQuery struct {
 	SortDir  string `form:"sort_dir" binding:"omitempty,oneof=asc desc"`
 }
 
+type TransactionTimelineItem struct {
+	Action    string    `json:"action"`
+	ActorID   uuid.UUID `json:"actor_id"`
+	ActorName string    `json:"actor_name,omitempty"`
+	Notes     *string   `json:"notes,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type TransactionResponse struct {
-	ID              uuid.UUID  `json:"id"`
-	TenantID        uuid.UUID  `json:"tenant_id"`
-	CreatedBy       uuid.UUID  `json:"created_by"`
-	CreatedByName   string     `json:"created_by_name,omitempty"`
-	ApprovedBy      *uuid.UUID `json:"approved_by,omitempty"`
-	ApprovedByName  string     `json:"approved_by_name,omitempty"`
-	ReferenceNo     string     `json:"reference_no"`
-	Title           string     `json:"title"`
-	Description     string     `json:"description"`
-	Category        string     `json:"category"`
-	Amount          float64    `json:"amount"`
-	Currency        string     `json:"currency"`
-	Status          string     `json:"status"`
-	RejectionReason *string    `json:"rejection_reason,omitempty"`
-	SubmittedAt     *time.Time `json:"submitted_at,omitempty"`
-	DecidedAt       *time.Time `json:"decided_at,omitempty"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	ID              uuid.UUID                 `json:"id"`
+	TenantID        uuid.UUID                 `json:"tenant_id"`
+	CreatedBy       uuid.UUID                 `json:"created_by"`
+	CreatedByName   string                    `json:"created_by_name,omitempty"`
+	ApprovedBy      *uuid.UUID                `json:"approved_by,omitempty"`
+	ApprovedByName  string                    `json:"approved_by_name,omitempty"`
+	ReferenceNo     string                    `json:"reference_no"`
+	Title           string                    `json:"title"`
+	Description     string                    `json:"description"`
+	Category        string                    `json:"category"`
+	Amount          float64                   `json:"amount"`
+	Currency        string                    `json:"currency"`
+	Status          string                    `json:"status"`
+	RejectionReason *string                   `json:"rejection_reason,omitempty"`
+	SubmittedAt     *time.Time                `json:"submitted_at,omitempty"`
+	DecidedAt       *time.Time                `json:"decided_at,omitempty"`
+	CreatedAt       time.Time                 `json:"created_at"`
+	UpdatedAt       time.Time                 `json:"updated_at"`
+	Timeline        []TransactionTimelineItem `json:"timeline,omitempty"`
 }
 
 type AuditLogListQuery struct {

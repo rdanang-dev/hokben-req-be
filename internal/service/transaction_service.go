@@ -101,8 +101,14 @@ func (s *transactionService) GetByID(ctx context.Context, actor ActorContext, id
 		return nil, apperrors.ErrForbidden
 	}
 
-	userMap := s.loadUserMap(ctx, actor.TenantID, []domain.Transaction{*tx})
+	actions, _ := s.txRepo.ListApprovalActions(ctx, actor.TenantID, id)
+	extraIDs := make([]uuid.UUID, 0, len(actions))
+	for _, a := range actions {
+		extraIDs = append(extraIDs, a.ActorID)
+	}
+	userMap := s.loadUserMap(ctx, actor.TenantID, []domain.Transaction{*tx}, extraIDs...)
 	res := toTransactionResponse(*tx, userMap)
+	res.Timeline = buildTimeline(*tx, actions, userMap)
 	return &res, nil
 }
 
@@ -408,29 +414,92 @@ func (s *transactionService) Delete(ctx context.Context, actor ActorContext, id 
 	return err
 }
 
-func (s *transactionService) loadUserMap(ctx context.Context, tenantID uuid.UUID, items []domain.Transaction) map[uuid.UUID]domain.User {
-	if s.userRepo == nil || len(items) == 0 {
+func (s *transactionService) loadUserMap(ctx context.Context, tenantID uuid.UUID, items []domain.Transaction, extraIDs ...uuid.UUID) map[uuid.UUID]domain.User {
+	if s.userRepo == nil || (len(items) == 0 && len(extraIDs) == 0) {
 		return nil
 	}
 	seen := make(map[uuid.UUID]struct{})
 	var ids []uuid.UUID
+	addID := func(id uuid.UUID) {
+		if id == uuid.Nil {
+			return
+		}
+		if _, ok := seen[id]; !ok {
+			seen[id] = struct{}{}
+			ids = append(ids, id)
+		}
+	}
 	for _, it := range items {
-		if _, ok := seen[it.CreatedBy]; !ok {
-			seen[it.CreatedBy] = struct{}{}
-			ids = append(ids, it.CreatedBy)
-		}
+		addID(it.CreatedBy)
 		if it.ApprovedBy != nil {
-			if _, ok := seen[*it.ApprovedBy]; !ok {
-				seen[*it.ApprovedBy] = struct{}{}
-				ids = append(ids, *it.ApprovedBy)
-			}
+			addID(*it.ApprovedBy)
 		}
+	}
+	for _, id := range extraIDs {
+		addID(id)
 	}
 	m, err := s.userRepo.GetByIDs(ctx, tenantID, ids)
 	if err != nil {
 		return nil
 	}
 	return m
+}
+
+func buildTimeline(t domain.Transaction, actions []domain.ApprovalAction, users map[uuid.UUID]domain.User) []dto.TransactionTimelineItem {
+	userName := func(id uuid.UUID) string {
+		if users != nil {
+			if u, ok := users[id]; ok {
+				return u.FullName
+			}
+		}
+		return ""
+	}
+
+	timeline := []dto.TransactionTimelineItem{
+		{
+			Action:    "created",
+			ActorID:   t.CreatedBy,
+			ActorName: userName(t.CreatedBy),
+			CreatedAt: t.CreatedAt,
+		},
+	}
+
+	if len(actions) > 0 {
+		for _, a := range actions {
+			timeline = append(timeline, dto.TransactionTimelineItem{
+				Action:    a.Action,
+				ActorID:   a.ActorID,
+				ActorName: userName(a.ActorID),
+				Notes:     a.Notes,
+				CreatedAt: a.CreatedAt,
+			})
+		}
+		return timeline
+	}
+
+	// Fallback for legacy seeded records without explicit approval_actions rows
+	if t.SubmittedAt != nil {
+		timeline = append(timeline, dto.TransactionTimelineItem{
+			Action:    "submit",
+			ActorID:   t.CreatedBy,
+			ActorName: userName(t.CreatedBy),
+			CreatedAt: *t.SubmittedAt,
+		})
+	}
+	if t.DecidedAt != nil && t.ApprovedBy != nil && (t.Status == domain.TxStatusApproved || t.Status == domain.TxStatusRejected) {
+		act := "approve"
+		if t.Status == domain.TxStatusRejected {
+			act = "reject"
+		}
+		timeline = append(timeline, dto.TransactionTimelineItem{
+			Action:    act,
+			ActorID:   *t.ApprovedBy,
+			ActorName: userName(*t.ApprovedBy),
+			Notes:     t.RejectionReason,
+			CreatedAt: *t.DecidedAt,
+		})
+	}
+	return timeline
 }
 
 func (s *transactionService) recordAccessDenied(ctx context.Context, actor ActorContext, resourceID uuid.UUID, reason string) {

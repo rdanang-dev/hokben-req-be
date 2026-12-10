@@ -405,7 +405,32 @@ LIMIT 5000
 ON CONFLICT DO NOTHING;
 `
 	_ = db.WithContext(ctx).Exec(auditSQL, tenantB).Error
-	_ = db.WithContext(ctx).Exec("ANALYZE transactions; ANALYZE audit_logs;").Error
+
+	// Backfill approval_actions timeline rows for pending/approved/rejected transactions
+	actionsSQL := `
+INSERT INTO approval_actions (tenant_id, transaction_id, actor_id, action, created_at)
+SELECT t.tenant_id, t.id, t.created_by, 'submit', COALESCE(t.submitted_at, t.created_at)
+FROM transactions t
+WHERE t.deleted_at IS NULL
+  AND t.status IN ('pending', 'approved', 'rejected')
+  AND NOT EXISTS (
+    SELECT 1 FROM approval_actions a WHERE a.transaction_id = t.id AND a.action = 'submit'
+  );
+
+INSERT INTO approval_actions (tenant_id, transaction_id, actor_id, action, notes, created_at)
+SELECT t.tenant_id, t.id, COALESCE(t.approved_by, t.created_by),
+       CASE WHEN t.status = 'approved' THEN 'approve' ELSE 'reject' END,
+       CASE WHEN t.status = 'rejected' THEN COALESCE(t.rejection_reason, 'Budget exceeded / incomplete supporting docs') ELSE NULL END,
+       COALESCE(t.decided_at, t.updated_at)
+FROM transactions t
+WHERE t.deleted_at IS NULL
+  AND t.status IN ('approved', 'rejected')
+  AND NOT EXISTS (
+    SELECT 1 FROM approval_actions a WHERE a.transaction_id = t.id AND a.action IN ('approve', 'reject')
+  );
+`
+	_ = db.WithContext(ctx).Exec(actionsSQL).Error
+	_ = db.WithContext(ctx).Exec("ANALYZE transactions; ANALYZE audit_logs; ANALYZE approval_actions;").Error
 	return nil
 }
 
